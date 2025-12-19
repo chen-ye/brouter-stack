@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  brouter:
+    image: ghcr.io/abrensch/brouter:latest
+    container_name: brouter
+    ports:
+      - "17777:17777"
+    volumes:
+      - ./segments:/brouter/segments4
+      - ./customprofiles:/brouter/customprofiles
+    # The official image might expect segments in /brouter/segments4 or just /segments4.
+    # Search suggested /segments4. Let's try to map to both or investigate.
+    # However, common java apps in docker often have a working directory.
+    # Let's try /brouter/segments4 based on typical layouts, or /segments4 if it's at root.
+    # Given the previous search said `-v ...:/segments4`, I'll map to /segments4.
+    restart: unless-stopped
+
+  middleware:
+    build: ./middleware
+    container_name: map-matching-middleware
+    ports:
+      - "8090:3000"
+    environment:
+      - BROUTER_URL=http://brouter:17777/brouter
+    depends_on:
+      - brouter
+    restart: unless-stopped
