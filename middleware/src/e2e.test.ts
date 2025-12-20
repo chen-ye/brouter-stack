@@ -1,35 +1,59 @@
-import { test } from 'node:test'
-import assert from 'node:assert'
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { test } from 'node:test';
 
-const API_URL = 'http://localhost:3000/match'
+// Assuming the service is running via Docker Compose on port 8090
+// or locally on 3000. We'll try 8090 first as this is the primary "E2E" target.
+const API_URL = process.env.API_URL || 'http://localhost:8090/match';
 
-test('POST /match - should return valid GeoJSON or expected BRouter error', async (t) => {
-  const payload = {
-    coordinates: [
-      [13.3777, 52.5162],
-      [13.3787, 52.5170]
-    ]
-  }
+const TEST_DATA_PATH = path.resolve(
+	process.cwd(),
+	'../testdata/test-route.geojson',
+);
 
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  })
+test('POST /match - should work with real route and download segments', async (t) => {
+	if (!fs.existsSync(TEST_DATA_PATH)) {
+		// Try resolving relative to src if cwd is not project root
+		// But assuming npm test run from middleware root
+		console.warn(`Test data not found at ${TEST_DATA_PATH}, skipping test.`);
+		t.skip('Test data not found');
+		return;
+	}
 
-  // We expect 200 OK if routing works, or potentially 400 if BRouter explicitly rejects it (like the island error)
-  // The middleware passes through the status code.
-  // In our case, "target island detected" usually comes with a 400 Bad Request from BRouter.
+	const raw = fs.readFileSync(TEST_DATA_PATH, 'utf-8');
+	const geojson = JSON.parse(raw);
 
-  assert.ok([200, 400].includes(response.status), `Unexpected status code: ${response.status}`)
+	// Extract coordinates from the first feature (LineString)
+	// FeatureCollection -> features[0] -> geometry -> coordinates
+	const coordinates = geojson.features[0].geometry.coordinates;
 
-  if (response.status === 200) {
-    const data = await response.json()
-    assert.strictEqual(data.type, 'FeatureCollection', 'Response should be a FeatureCollection')
-    assert.ok(Array.isArray(data.features), 'Features should be an array')
-  } else {
-    const text = await response.text()
-    assert.ok(text.length > 0, 'Error response should not be empty')
-    // BRouter error messages are typically plain text
-  }
-})
+	console.log(`Sending ${coordinates.length} coordinates to ${API_URL}...`);
+
+	try {
+		const response = await fetch(API_URL, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ coordinates }),
+		});
+
+		if (response.status !== 200) {
+			const text = await response.text();
+			console.error('Response error:', text);
+		}
+
+		assert.strictEqual(response.status, 200, 'Should return 200 OK');
+
+		const data = (await response.json()) as GeoJSON.FeatureCollection;
+		assert.strictEqual(
+			data.type,
+			'FeatureCollection',
+			'Should return a FeatureCollection',
+		);
+		assert.ok(data.features.length > 0, 'Should have features');
+	} catch (error) {
+		console.error('Fetch failed:', error);
+		throw error;
+	}
+});

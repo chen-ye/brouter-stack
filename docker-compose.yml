@@ -25,9 +25,11 @@ services:
     volumes:
       - ./middleware:/app
       - /app/node_modules
-    command: sh -c "npm install && npm start"
+      - ./segments:/segments
+    command: sh -c "npm install && npm run dev"
     environment:
       - BROUTER_URL=http://brouter:17777/brouter
+      - SEGMENTS_DIR=/segments
     depends_on:
       - brouter
     restart: unless-stopped
