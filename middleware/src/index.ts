@@ -4,7 +4,11 @@ import { Hono } from 'hono';
 import { SegmentManager } from "./segments.ts";
 import { type ValhallaRequest, toValhallaResponse } from "./valhalla.ts";
 
+import { serveStatic } from '@hono/node-server/serve-static';
+
 const app = new Hono();
+
+app.use('/*', serveStatic({ root: './public' }));
 
 const port = 3000;
 const BROUTER_URL = process.env.BROUTER_URL || 'http://localhost:17777/brouter';

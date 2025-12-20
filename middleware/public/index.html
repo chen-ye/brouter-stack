@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valhalla Map Matching Verification</title>
+
+    <!-- MapLibre GL JS -->
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+
+    <!-- JSPM / Import Maps -->
+    <script async src="https://ga.jspm.io/npm:es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "maplibre-gl": "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
+            "@mapbox/togeojson": "https://ga.jspm.io/npm:@mapbox/togeojson@0.16.2/index.js",
+            "@mapbox/polyline": "https://ga.jspm.io/npm:@mapbox/polyline@1.2.1/src/polyline.js"
+        }
+    }
+    </script>
+
+    <style>
+        body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            width: 300px;
+        }
+        h2 { margin-top: 0; font-size: 1.2rem; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 500; font-size: 0.9rem; }
+        input[type="file"] { width: 100%; }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 0.95rem;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+        #status { margin-top: 10px; font-size: 0.85rem; color: #666; }
+        #tooltip {
+            position: absolute;
+            display: none;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 2000;
+        }
+        .legend { display: flex; align-items: center; margin-top: 10px; font-size: 0.8rem; }
+        .legend-item { display: flex; align-items: center; margin-right: 15px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+<div id="controls">
+    <h2>Map Matching</h2>
+    <div class="input-group">
+        <label for="file-input">Upload Trace (.gpx, .json, .geojson)</label>
+        <input type="file" id="file-input" accept=".gpx,.json,.geojson">
+    </div>
+
+    <div class="file-info" id="file-info"></div>
+
+    <button id="match-btn" disabled>Match Trace</button>
+    <div id="status"></div>
+
+    <div class="legend">
+        <div class="legend-item"><div class="dot" style="background: #999;"></div> Raw</div>
+        <div class="legend-item"><div class="dot" style="background: #007bff;"></div> Matched</div>
+    </div>
+</div>
+
+<div id="tooltip"></div>
+
+<script type="module">
+    import maplibregl from 'maplibre-gl';
+    import { gpx } from '@mapbox/togeojson';
+    import polyline from '@mapbox/polyline';
+
+    // Initialize Map
+    const map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+        center: [13.4, 52.5], // Default to Berlin
+        zoom: 12
+    });
+
+    const fileInput = document.getElementById('file-input');
+    const matchBtn = document.getElementById('match-btn');
+    const statusDiv = document.getElementById('status');
+    const tooltip = document.getElementById('tooltip');
+
+    let rawGeoJSON = null;
+    let matchedGeoJSON = null;
+    let attributeMap = new Map(); // Key: segment index, Value: attributes
+
+    // Handle File Upload
+    fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        statusDiv.textContent = `Reading ${file.name}...`;
+        matchBtn.disabled = true;
+
+        try {
+            const text = await file.text();
+
+            if (file.name.endsWith('.gpx')) {
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(text, 'text/xml');
+                rawGeoJSON = gpx(xmlDoc);
+            } else {
+                rawGeoJSON = JSON.parse(text);
+            }
+
+            // Ensure FeatureCollection
+            if (rawGeoJSON.type !== 'FeatureCollection') {
+                rawGeoJSON = { type: 'FeatureCollection', features: [rawGeoJSON.type === 'Feature' ? rawGeoJSON : { type: 'Feature', geometry: rawGeoJSON }] };
+            }
+
+            displayRawTrace(rawGeoJSON);
+            matchBtn.disabled = false;
+            statusDiv.textContent = 'File loaded. Ready to match.';
+
+            // Zoom to bounds
+            const bounds = new maplibregl.LngLatBounds();
+            rawGeoJSON.features.forEach(f => {
+                if(f.geometry.type === 'LineString') {
+                    f.geometry.coordinates.forEach(c => bounds.extend(c));
+                }
+            });
+            if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 50 });
+
+        } catch (err) {
+            console.error(err);
+            statusDiv.textContent = 'Error parsing file: ' + err.message;
+        }
+    });
+
+    function displayRawTrace(geojson) {
+        if (map.getSource('raw-trace')) {
+            map.getSource('raw-trace').setData(geojson);
+        } else {
+            map.addSource('raw-trace', { type: 'geojson', data: geojson });
+            map.addLayer({
+                id: 'raw-trace-line',
+                type: 'line',
+                source: 'raw-trace',
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: {
+                    'line-color': '#999',
+                    'line-width': 4,
+                    'line-opacity': 0.7
+                }
+            });
+        }
+    }
+
+    // Handle Match
+    matchBtn.addEventListener('click', async () => {
+        if (!rawGeoJSON) return;
+
+        statusDiv.textContent = 'Matching...';
+        matchBtn.disabled = true;
+
+        try {
+            // Extract coordinates from first LineString
+            const feature = rawGeoJSON.features.find(f => f.geometry.type === 'LineString');
+            if (!feature) throw new Error("No LineString found in file");
+
+            const coordinates = feature.geometry.coordinates; // [lon, lat]
+
+            // Construct Payload
+            const payload = {
+                shape: coordinates.map(c => ({ lon: c[0], lat: c[1] })),
+                costing: 'auto',
+                shape_match: 'map_snap'
+            };
+
+            const response = await fetch('/trace_attributes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errText = await response.text();
+                throw new Error(`Server Error ${response.status}: ${errText}`);
+            }
+
+            const data = await response.json();
+
+            if (!data.shape) throw new Error("No shape returned");
+
+            // Decode polyline
+            const decodedCoords = polyline.decode(data.shape);
+            // Polyline decode returns [lat, lon], fix to [lon, lat]
+            const lineCoordinates = decodedCoords.map(c => [c[1], c[0]]);
+
+            matchedGeoJSON = {
+                type: 'Feature',
+                properties: {},
+                geometry: {
+                    type: 'LineString',
+                    coordinates: lineCoordinates
+                }
+            };
+
+            displayMatchedTrace(matchedGeoJSON);
+
+            // Process Attributes if available (mock logic for now if edge data isn't full)
+            // Ideally we'd map edges to segments of the line.
+            // For now, simple display.
+
+            statusDiv.textContent = 'Match successful!';
+            matchBtn.disabled = false;
+
+        } catch (err) {
+            console.error(err);
+            statusDiv.textContent = 'Error: ' + err.message;
+            matchBtn.disabled = false;
+        }
+    });
+
+    function displayMatchedTrace(geojson) {
+        if (map.getSource('matched-trace')) {
+            map.getSource('matched-trace').setData(geojson);
+        } else {
+            map.addSource('matched-trace', { type: 'geojson', data: geojson });
+            map.addLayer({
+                id: 'matched-trace-line',
+                type: 'line',
+                source: 'matched-trace',
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: {
+                    'line-color': '#007bff',
+                    'line-width': 5
+                }
+            });
+
+            // Add interaction layer (thicker invisible line for simpler hover)
+             map.addLayer({
+                id: 'matched-trace-hitbox',
+                type: 'line',
+                source: 'matched-trace',
+                paint: {
+                    'line-width': 15,
+                    'line-opacity': 0
+                }
+            });
+        }
+    }
+
+    // Hover Interaction
+    map.on('mousemove', 'matched-trace-hitbox', (e) => {
+        map.getCanvas().style.cursor = 'pointer';
+
+        // In a real implementation with granular edge attributes, we would find
+        // which edge corresponds to the cursor location.
+        // For now, since BRouter returns a single shape, we just verify it matches.
+
+        tooltip.style.display = 'block';
+        tooltip.style.left = e.point.x + 10 + 'px';
+        tooltip.style.top = e.point.y + 10 + 'px';
+        tooltip.innerHTML = `<strong>Matched Road</strong><br>Profile: Car (Vario)`;
+    });
+
+    map.on('mouseleave', 'matched-trace-hitbox', () => {
+        map.getCanvas().style.cursor = '';
+        tooltip.style.display = 'none';
+    });
+</script>
+
+</body>
+</html>
