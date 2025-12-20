@@ -56,12 +56,14 @@ export class SegmentManager {
 			await fs.mkdir(SEGMENTS_DIR, { recursive: true });
 		}
 
-		for (const segment of segments) {
-			const filePath = path.join(SEGMENTS_DIR, segment);
-			if (!existsSync(filePath)) {
-				await SegmentManager.downloadSegment(segment, filePath);
-			}
-		}
+		await Promise.all(
+			segments.map(async (segment) => {
+				const filePath = path.join(SEGMENTS_DIR, segment);
+				if (!existsSync(filePath)) {
+					await SegmentManager.downloadSegment(segment, filePath);
+				}
+			}),
+		);
 	}
 
 	/**
@@ -73,6 +75,9 @@ export class SegmentManager {
 	): Promise<void> {
 		console.log(`Cache miss: Downloading segment ${filename}...`);
 		const url = `${BROUTER_SEGMENTS_URL}${filename}`;
+
+		// Temporary partial file to avoid corrupt files on interrupt
+		const tempPath = `${filePath}.part`;
 
 		try {
 			const response = await fetch(url);
@@ -86,12 +91,13 @@ export class SegmentManager {
 			const contentLength = response.headers.get('content-length');
 			const total = contentLength ? Number.parseInt(contentLength, 10) : 0;
 
-			const stream = createWriteStream(filePath);
+			const stream = createWriteStream(tempPath);
 			const reader = response.body.getReader();
 
 			let loaded = 0;
 			let lastLog = 0;
 
+			// Manual reading loop required to track progress, as pipeline doesn't easily expose progress
 			try {
 				while (true) {
 					const { done, value } = await reader.read();
@@ -112,17 +118,21 @@ export class SegmentManager {
 				}
 			} finally {
 				stream.end();
-				// Wait for stream to finish?? createWriteStream is not a promise.
-				// But the loop finishes when reader is done.
+				// Ensure stream is fully closed before renaming
+				await new Promise((resolve) =>
+					stream.on('finish', () => resolve(undefined)),
+				);
 			}
 
+			await fs.rename(tempPath, filePath);
 			console.log(`Downloaded ${filename} successfully.`);
 		} catch (error) {
 			console.error(`Error downloading ${filename}:`, error);
-			// Clean up partial file
 			try {
+				if (existsSync(tempPath)) {
+					await fs.unlink(tempPath);
+				}
 				if (existsSync(filePath)) {
-					// Check if fs.unlink exists in promises? Yes.
 					await fs.unlink(filePath);
 				}
 			} catch (_e) {
