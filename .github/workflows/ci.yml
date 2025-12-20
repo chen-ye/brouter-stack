@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create directories
+        run: mkdir segments customprofiles
+
+      - name: Download Segment (Berlin area)
+        run: curl -o segments/E10_N50.rd5 https://brouter.de/brouter/segments4/E10_N50.rd5
+
+      - name: Start Services
+        run: docker compose up -d
+
+      - name: Wait for Initialization
+        run: |
+          echo "Waiting for services to initialize (npm install & brouter startup)..."
+          sleep 60
+          docker compose ps
+          docker compose logs middleware
+          docker compose logs brouter
+
+      - name: Run Biome Check
+        run: docker compose exec -T middleware npm run check
+
+      - name: Run E2E Tests
+        run: docker compose exec -T middleware npm run test:e2e
