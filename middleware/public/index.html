@@ -117,26 +117,33 @@
                 </select>
             </label>
 
-            <div class="grid">
-                <button id="match-valhalla-btn" disabled class="outline">Valhalla</button>
-                <button id="match-brouter-btn" disabled>BRouter</button>
+            <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
+                <button id="match-shim-btn" disabled class="outline" style="font-size: 0.75rem; padding: 0.5rem;">Shim</button>
+                <button id="match-native-btn" disabled class="outline" style="font-size: 0.75rem; padding: 0.5rem;">Native</button>
+                <button id="match-valhalla-btn" disabled class="outline" style="font-size: 0.75rem; padding: 0.5rem;">Valhalla</button>
             </div>
 
             <div id="status" style="margin-top: 0.5rem; font-size: 0.85rem; min-height: 1.2em;"></div>
 
             <footer style="margin-top: 1rem; border-top: 1px solid var(--pico-muted-border-color); padding-top: 1rem;">
-                <div class="legend">
+                <div class="legend" style="flex-wrap: wrap; gap: 5px;">
                     <div class="legend-item"><div class="dot" style="background: #999;"></div> <small>Raw</small></div>
-                    <div class="legend-item"><div class="dot" style="background: #007bff;"></div> <small>Matched</small></div>
+                    <div class="legend-item"><div class="dot" style="background: #9b59b6;"></div> <small>Shim</small></div>
+                    <div class="legend-item"><div class="dot" style="background: #2ecc71;"></div> <small>Native</small></div>
+                    <div class="legend-item"><div class="dot" style="background: #3498db;"></div> <small>Valhalla</small></div>
                 </div>
             </footer>
         </article>
     </div>
 
     <div id="table-panel">
-        <header style="padding: 0.5rem 1rem; border-bottom: 1px solid var(--pico-muted-border-color); display: flex; justify-content: space-between; align-items: center; background: var(--pico-card-background-color);">
-            <h5 style="margin: 0;">Segment Data</h5>
-            <button onclick="document.getElementById('table-panel').style.display='none'" class="outline contrast" style="padding: 0.2rem 0.5rem; font-size: 0.8rem; width: auto;">Close</button>
+        <header style="padding: 0; background: var(--pico-card-background-color); border-bottom: 1px solid var(--pico-muted-border-color);">
+            <nav style="display: flex; align-items: stretch;">
+                <button id="tab-shim" class="tab-btn outline secondary" style="border: none; border-bottom: 3px solid transparent; border-radius: 0; flex: 1; padding: 0.5rem; font-size: 0.85rem;">Shim</button>
+                <button id="tab-native" class="tab-btn outline secondary" style="border: none; border-bottom: 3px solid transparent; border-radius: 0; flex: 1; padding: 0.5rem; font-size: 0.85rem;">Native</button>
+                <button id="tab-valhalla" class="tab-btn outline secondary" style="border: none; border-bottom: 3px solid transparent; border-radius: 0; flex: 1; padding: 0.5rem; font-size: 0.85rem;">Valhalla</button>
+                <button onclick="document.getElementById('table-panel').style.display='none'" class="outline contrast" style="padding: 0 1rem; font-size: 0.8rem; width: auto; border:none; margin-left: auto;">✕</button>
+            </nav>
         </header>
         <div style="overflow: auto; flex: 1; padding: 0 1rem;">
             <table class="striped" style="font-size: 0.85rem; width: 100%;">
@@ -166,8 +173,18 @@
 
     const fileInput = document.getElementById('file-input');
     const profileSelect = document.getElementById('profile-select');
+
+    // Buttons
+    const matchShimBtn = document.getElementById('match-shim-btn');
+    const matchNativeBtn = document.getElementById('match-native-btn');
     const matchValhallaBtn = document.getElementById('match-valhalla-btn');
-    const matchBRouterBtn = document.getElementById('match-brouter-btn');
+
+    // Tabs
+    const tabShim = document.getElementById('tab-shim');
+    const tabNative = document.getElementById('tab-native');
+    const tabValhalla = document.getElementById('tab-valhalla');
+    const tabs = { shim: tabShim, native: tabNative, valhalla: tabValhalla };
+
     const statusDiv = document.getElementById('status');
     const tooltip = document.getElementById('tooltip');
 
@@ -177,7 +194,37 @@
     const tableBody = document.getElementById('table-body');
 
     let rawGeoJSON = null;
-    let matchedGeoJSON = null;
+
+    // Store results
+    const results = {
+        shim: null,
+        native: null,
+        valhalla: null
+    };
+
+    let activeTab = 'shim';
+
+    // --- Tab Logic ---
+    function setActiveTab(key) {
+        activeTab = key;
+        Object.keys(tabs).forEach(k => {
+            const btn = tabs[k];
+            if (k === key) {
+                btn.style.borderBottomColor = 'var(--pico-primary)';
+                btn.classList.remove('secondary');
+                btn.classList.add('primary');
+            } else {
+                btn.style.borderBottomColor = 'transparent';
+                btn.classList.add('secondary');
+                btn.classList.remove('primary');
+            }
+        });
+        renderSegmentsTable(results[key]);
+    }
+
+    Object.keys(tabs).forEach(key => {
+        tabs[key].addEventListener('click', () => setActiveTab(key));
+    });
 
     // Load Profiles
     (async () => {
@@ -220,8 +267,7 @@
 
     async function processRawInput(text, filename) {
         statusDiv.textContent = `Reading ${filename}...`;
-        matchValhallaBtn.disabled = true;
-        matchBRouterBtn.disabled = true;
+        setButtonsDisabled(true);
 
         try {
             if (filename.endsWith('.gpx')) {
@@ -238,8 +284,7 @@
             }
 
             displayRawTrace(rawGeoJSON);
-            matchValhallaBtn.disabled = false;
-            matchBRouterBtn.disabled = false;
+            setButtonsDisabled(false);
             statusDiv.textContent = `Loaded ${filename}. Ready to match.`;
             tablePanel.style.display = 'none';
 
@@ -327,13 +372,20 @@
     }
 
     function setButtonsDisabled(disabled) {
+        matchShimBtn.disabled = disabled;
+        matchNativeBtn.disabled = disabled;
         matchValhallaBtn.disabled = disabled;
-        matchBRouterBtn.disabled = disabled;
     }
 
     // --- Table Rendering Logic ---
     function renderSegmentsTable(geojson) {
-        if (!geojson || !geojson.features || geojson.features.length === 0) return;
+        tableBody.innerHTML = '';
+        tableHead.innerHTML = '';
+
+        if (!geojson || !geojson.features || geojson.features.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="100%" style="text-align:center;">No data for active tab</td></tr>';
+            return;
+        }
 
         // Collect all unique keys from all features to form headers
         const allKeys = new Set();
@@ -478,16 +530,62 @@
          return { type: 'FeatureCollection', features: segments };
     }
 
-    // Handle Valhalla Match (/trace_attributes)
-    matchValhallaBtn.addEventListener('click', async () => {
-        statusDiv.textContent = 'Matching (Valhalla)...';
-        setButtonsDisabled(true);
-        tablePanel.style.display = 'none';
+    // --- Render Logic ---
+    function updateMapLayer(id, geojson, color) {
+         if (map.getSource(id)) {
+            map.getSource(id).setData(geojson);
+            map.getSource(id + '-points').setData(extractVertices(geojson));
+        } else {
+            map.addSource(id, { type: 'geojson', data: geojson });
+            map.addSource(id + '-points', { type: 'geojson', data: extractVertices(geojson) });
 
+            map.addLayer({
+                id: id + '-line',
+                type: 'line',
+                source: id,
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: {
+                    'line-color': [
+                        'case',
+                        ['boolean', ['feature-state', 'hover'], false],
+                        '#ff0000', // Red on hover
+                        color      // Default Color
+                    ],
+                    'line-width': 5
+                }
+            });
+
+             map.addLayer({
+                id: id + '-dots',
+                type: 'circle',
+                source: id + '-points',
+                paint: {
+                    'circle-radius': 3.5,
+                    'circle-color': color,
+                    'circle-stroke-width': 1,
+                    'circle-stroke-color': '#fff'
+                }
+            });
+
+             map.addLayer({
+                id: id + '-hitbox',
+                type: 'line',
+                source: id,
+                paint: {
+                    'line-width': 15,
+                    'line-opacity': 0
+                }
+            });
+        }
+    }
+
+    // 1. Shim (Purple)
+    matchShimBtn.addEventListener('click', async () => {
+        statusDiv.textContent = 'Matching Shim...';
+        setButtonsDisabled(true);
         try {
             const coordinates = getRawCoordinates();
             const profile = profileSelect.value;
-
             const payload = {
                 shape: coordinates.map(c => ({ lon: c[0], lat: c[1] })),
                 costing: profile,
@@ -500,52 +598,37 @@
                 body: JSON.stringify(payload)
             });
 
-            if (!response.ok) {
-                const errText = await response.text();
-                throw new Error(`Server Error ${response.status}: ${errText}`);
-            }
-
+            if (!response.ok) throw new Error(`Shim Error ${response.status}: ${await response.text()}`);
             const data = await response.json();
-            matchedGeoJSON = processValhallaSegments(data);
 
-            // Fallback
-            if (!matchedGeoJSON && data.shape) {
+            let result = processValhallaSegments(data);
+             // Fallback if needed (simplified)
+            if (!result && data.shape) {
                  const decodedCoords = polyline.decode(data.shape, 6).map(c => [c[1], c[0]]);
-                 matchedGeoJSON = {
-                    type: 'Feature',
-                    properties: {},
-                    geometry: { type: 'LineString', coordinates: decodedCoords }
-                };
-            } else if (!matchedGeoJSON) {
-                throw new Error("No shape or edges returned");
+                 result = { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: decodedCoords } };
             }
 
-            displayMatchedTrace(matchedGeoJSON);
-            renderSegmentsTable(matchedGeoJSON);
-            statusDiv.textContent = 'Valhalla Match successful! (With Attributes)';
-
+            results.shim = result;
+            updateMapLayer('shim-trace', result, '#9b59b6');
+            statusDiv.textContent = 'Shim: Success';
+            setActiveTab('shim');
+            tablePanel.style.display = 'flex';
         } catch (err) {
             console.error(err);
-            statusDiv.textContent = `Error: ${err.message}`;
+            statusDiv.textContent = `Shim Error: ${err.message}`;
         } finally {
             setButtonsDisabled(false);
         }
     });
 
-    // Handle BRouter Match (/match)
-    matchBRouterBtn.addEventListener('click', async () => {
-        statusDiv.textContent = 'Matching (BRouter)...';
+    // 2. Native BRouter (Green)
+    matchNativeBtn.addEventListener('click', async () => {
+        statusDiv.textContent = 'Matching Native...';
         setButtonsDisabled(true);
-        tablePanel.style.display = 'none';
-
         try {
             const coordinates = getRawCoordinates();
             const profile = profileSelect.value;
-
-            const payload = {
-                coordinates: coordinates,
-                profile: profile
-            };
+            const payload = { coordinates: coordinates, profile: profile };
 
             const response = await fetch('/match', {
                 method: 'POST',
@@ -553,73 +636,66 @@
                 body: JSON.stringify(payload)
             });
 
-            if (!response.ok) {
-                const errText = await response.text();
-                throw new Error(`Server Error ${response.status}: ${errText}`);
-            }
+            if (!response.ok) throw new Error(`Native Error ${response.status}: ${await response.text()}`);
+            const data = await response.json();
 
-            const rawResponse = await response.json();
-            matchedGeoJSON = processBRouterSegments(rawResponse);
-
-            displayMatchedTrace(matchedGeoJSON);
-            renderSegmentsTable(matchedGeoJSON);
-            statusDiv.textContent = 'BRouter Match successful! (With Messages)';
-
+            const result = processBRouterSegments(data);
+            results.native = result;
+            updateMapLayer('native-trace', result, '#2ecc71');
+            statusDiv.textContent = 'Native: Success';
+             setActiveTab('native');
+            tablePanel.style.display = 'flex';
         } catch (err) {
             console.error(err);
-            statusDiv.textContent = `Error: ${err.message}`;
+            statusDiv.textContent = `Native Error: ${err.message}`;
         } finally {
             setButtonsDisabled(false);
         }
     });
 
-    function displayMatchedTrace(geojson) {
-        if (map.getSource('matched-trace')) {
-            map.getSource('matched-trace').setData(geojson);
-            map.getSource('matched-trace-points').setData(extractVertices(geojson));
-        } else {
-            map.addSource('matched-trace', { type: 'geojson', data: geojson });
-            map.addSource('matched-trace-points', { type: 'geojson', data: extractVertices(geojson) });
+    // 3. Valhalla Public (Blue)
+    matchValhallaBtn.addEventListener('click', async () => {
+        statusDiv.textContent = 'Matching Valhalla (Public)...';
+        setButtonsDisabled(true);
+        try {
+            const coordinates = getRawCoordinates();
+            // Valhalla profiles might match brouter, but costing often differs ('auto', 'bicycle', 'pedestrian')
+            // For now, map simple ones or use 'auto' as default?
+            // The prompt implies comparison, so we should likely use 'auto' or map 'trekking' -> 'bicycle'
+            // Let's assume 'bicycle' for trekking/fastbike, 'auto' for others for now, or just use 'auto' to see if it works.
+            // Actually, we'll try to map common ones.
+            let costing = 'auto';
+            if (profileSelect.value.includes('bike') || profileSelect.value === 'trekking' || profileSelect.value === 'mtb') costing = 'bicycle';
+            if (profileSelect.value === 'shortest') costing = 'pedestrian';
 
-            map.addLayer({
-                id: 'matched-trace-line',
-                type: 'line',
-                source: 'matched-trace',
-                layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: {
-                    'line-color': [
-                        'case',
-                        ['boolean', ['feature-state', 'hover'], false],
-                        '#ff0000', // Red on hover
-                        '#007bff'  // Blue default
-                    ],
-                    'line-width': 5
-                }
+            const payload = {
+                shape: coordinates.map(c => ({ lon: c[0], lat: c[1] })),
+                costing: costing,
+                shape_match: 'map_snap'
+            };
+
+            const response = await fetch('/valhalla-proxy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
             });
 
-             map.addLayer({
-                id: 'matched-trace-dots',
-                type: 'circle',
-                source: 'matched-trace-points',
-                paint: {
-                    'circle-radius': 3.5,
-                    'circle-color': '#0056b3',
-                    'circle-stroke-width': 1,
-                    'circle-stroke-color': '#fff'
-                }
-            });
+            if (!response.ok) throw new Error(`Valhalla Error ${response.status}: ${await response.text()}`);
+            const data = await response.json();
 
-             map.addLayer({
-                id: 'matched-trace-hitbox',
-                type: 'line',
-                source: 'matched-trace',
-                paint: {
-                    'line-width': 15,
-                    'line-opacity': 0
-                }
-            });
+            const result = processValhallaSegments(data);
+            results.valhalla = result;
+            updateMapLayer('valhalla-trace', result, '#3498db');
+            statusDiv.textContent = 'Valhalla: Success';
+            setActiveTab('valhalla');
+            tablePanel.style.display = 'flex';
+        } catch (err) {
+            console.error(err);
+            statusDiv.textContent = `Valhalla Error: ${err.message}`;
+        } finally {
+            setButtonsDisabled(false);
         }
-    }
+    });
 
     let hoveredStateId = null;
 

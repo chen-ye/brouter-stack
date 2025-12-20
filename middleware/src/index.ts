@@ -141,6 +141,29 @@ app.post('/trace_attributes', async (c) => {
 
 console.log(`Server is running on http://localhost:${port}`);
 
+// Valhalla Proxy for comparison
+app.post('/valhalla-proxy', async (c) => {
+	try {
+        const body = await c.req.json();
+		const response = await fetch('https://valhalla1.openstreetmap.de/trace_attributes', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+		});
+
+		if (!response.ok) {
+            const text = await response.text();
+			return c.text(text, response.status as any);
+		}
+
+		const data = await response.json();
+		return c.json(data);
+	} catch (error) {
+		console.error('Valhalla Proxy error:', error);
+		return c.text('Failed to proxy request to Valhalla', 500);
+	}
+});
+
 serve({
 	fetch: app.fetch,
 	port,
