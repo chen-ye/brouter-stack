@@ -211,7 +211,7 @@
             const bounds = new maplibregl.LngLatBounds();
             rawGeoJSON.features.forEach(f => {
                 if(f.geometry.type === 'LineString') {
-                    f.geometry.coordinates.forEach(c => bounds.extend(c));
+                    f.geometry.coordinates.forEach(c => { bounds.extend(c); });
                 }
             });
             if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 50 });
