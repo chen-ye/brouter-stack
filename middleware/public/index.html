@@ -9,14 +9,23 @@
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
 
     <!-- JSPM / Import Maps -->
-    <script async src="https://ga.jspm.io/npm:es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+    <!--
+    Import map generated with JSPM Generator
+    Edit here: https://generator.jspm.io/#Y2VhYGDhD80rySzJSU1hcMhNLEjKr9AvyM+pzMnMS3Uw1DPSM4QLl+Snp+ZnFefnORjoGZrpGeGUQAjoZRUzABXlZCYVpeqm5ziY6hma6BkAAIlGRTd3AA
+    -->
     <script type="importmap">
     {
-        "imports": {
-            "maplibre-gl": "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
-            "@mapbox/togeojson": "https://ga.jspm.io/npm:@mapbox/togeojson@0.16.2/index.js",
-            "@mapbox/polyline": "https://ga.jspm.io/npm:@mapbox/polyline@1.2.1/src/polyline.js"
+    "imports": {
+        "@mapbox/polyline": "https://ga.jspm.io/npm:@mapbox/polyline@1.2.1/src/polyline.js",
+        "@mapbox/togeojson": "https://ga.jspm.io/npm:@mapbox/togeojson@0.16.2/togeojson.js",
+        "@mapbox/togeojson/togeojson.js": "https://ga.jspm.io/npm:@mapbox/togeojson@0.16.2/togeojson.js",
+        "maplibre-gl": "https://ga.jspm.io/npm:maplibre-gl@5.14.0/dist/maplibre-gl.js"
+    },
+    "scopes": {
+        "https://ga.jspm.io/": {
+        "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.8.11/lib/index.js"
         }
+    }
     }
     </script>
 
@@ -92,7 +101,7 @@
 
 <script type="module">
     import maplibregl from 'maplibre-gl';
-    import { gpx } from '@mapbox/togeojson';
+    import toGeoJSON from '@mapbox/togeojson';
     import polyline from '@mapbox/polyline';
 
     // Initialize Map
@@ -126,7 +135,7 @@
             if (file.name.endsWith('.gpx')) {
                 const parser = new DOMParser();
                 const xmlDoc = parser.parseFromString(text, 'text/xml');
-                rawGeoJSON = gpx(xmlDoc);
+                rawGeoJSON = toGeoJSON.gpx(xmlDoc);
             } else {
                 rawGeoJSON = JSON.parse(text);
             }
