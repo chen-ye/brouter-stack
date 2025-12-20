@@ -444,7 +444,7 @@
          if (!valhallaJson.edges || !valhallaJson.shape) return null;
 
          const decodedCoords = valhallaJson.shape
-            ? polyline.decode(valhallaJson.shape).map(c => [c[1], c[0]])
+            ? polyline.decode(valhallaJson.shape, 6).map(c => [c[1], c[0]])
             : [];
 
          if (decodedCoords.length === 0) return null;
@@ -510,7 +510,7 @@
 
             // Fallback
             if (!matchedGeoJSON && data.shape) {
-                 const decodedCoords = polyline.decode(data.shape).map(c => [c[1], c[0]]);
+                 const decodedCoords = polyline.decode(data.shape, 6).map(c => [c[1], c[0]]);
                  matchedGeoJSON = {
                     type: 'Feature',
                     properties: {},
