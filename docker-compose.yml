@@ -17,10 +17,15 @@ services:
     restart: unless-stopped
 
   middleware:
-    build: ./middleware
+    image: node:24-alpine
     container_name: map-matching-middleware
     ports:
       - "8090:3000"
+    working_dir: /app
+    volumes:
+      - ./middleware:/app
+      - /app/node_modules
+    command: sh -c "npm install && npm start"
     environment:
       - BROUTER_URL=http://brouter:17777/brouter
     depends_on:
