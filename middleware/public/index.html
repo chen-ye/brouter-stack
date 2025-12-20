@@ -160,7 +160,7 @@
     const map = new maplibregl.Map({
         container: 'map',
         style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-        center: [13.4, 52.5], // Default to Berlin
+        center: [-122.3321, 47.6062], // Default to Seattle
         zoom: 12
     });
 
@@ -205,19 +205,26 @@
         }
     })();
 
-    // Handle File Upload
-    fileInput.addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+    // Auto-load default test route
+    (async () => {
+        try {
+            const res = await fetch('test-route.geojson');
+            if (res.ok) {
+                const text = await res.text();
+                processRawInput(text, 'test-route.geojson');
+            }
+        } catch (e) {
+            console.log("No default route found or failed to load", e);
+        }
+    })();
 
-        statusDiv.textContent = `Reading ${file.name}...`;
+    async function processRawInput(text, filename) {
+        statusDiv.textContent = `Reading ${filename}...`;
         matchValhallaBtn.disabled = true;
         matchBRouterBtn.disabled = true;
 
         try {
-            const text = await file.text();
-
-            if (file.name.endsWith('.gpx')) {
+            if (filename.endsWith('.gpx')) {
                 const parser = new DOMParser();
                 const xmlDoc = parser.parseFromString(text, 'text/xml');
                 rawGeoJSON = toGeoJSON.gpx(xmlDoc);
@@ -233,7 +240,7 @@
             displayRawTrace(rawGeoJSON);
             matchValhallaBtn.disabled = false;
             matchBRouterBtn.disabled = false;
-            statusDiv.textContent = 'File loaded. Ready to match.';
+            statusDiv.textContent = `Loaded ${filename}. Ready to match.`;
             tablePanel.style.display = 'none';
 
             // Zoom to bounds
@@ -249,6 +256,14 @@
             console.error(err);
             statusDiv.textContent = `Error parsing file: ${err.message}`;
         }
+    }
+
+    // Handle File Upload
+    fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const text = await file.text();
+        processRawInput(text, file.name);
     });
 
     // Helper to extract vertices as points
