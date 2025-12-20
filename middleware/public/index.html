@@ -12,10 +12,6 @@
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
 
     <!-- JSPM / Import Maps -->
-    <!--
-    Import map generated with JSPM Generator
-    Edit here: https://generator.jspm.io/#Y2VhYGDhD80rySzJSU1hcMhNLEjKr9AvyM+pzMnMS3Uw1DPSM4QLl+Snp+ZnFefnORjoGZrpGeGUQAjoZRUzABXlZCYVpeqm5ziY6hma6BkAAIlGRTd3AA
-    -->
     <script type="importmap">
     {
     "imports": {
@@ -35,9 +31,9 @@
     <style>
         /* Override Pico's defaults for full-screen map app */
         body { margin: 0; padding: 0; height: 100vh; width: 100vw; overflow: hidden; }
-        main { padding: 0; margin: 0; height: 100%; width: 100%; }
+        main { padding: 0; margin: 0; height: 100%; width: 100%; display: flex; flex-direction: column; }
 
-        #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 1; }
+        #map { flex: 1; position: relative; width: 100%; }
 
         /* Floating Card for Controls */
         #controls-container {
@@ -76,9 +72,22 @@
             font-size: 0.85rem;
             pointer-events: none;
             z-index: 2000;
+            max-width: 300px;
         }
 
         select { margin-bottom: 1rem; }
+
+        /* Table Panel */
+        #table-panel {
+            height: 35vh;
+            background: var(--pico-background-color);
+            z-index: 500;
+            overflow: hidden;
+            display: none;
+            border-top: 1px solid var(--pico-muted-border-color);
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.1);
+            flex-direction: column;
+        }
     </style>
 </head>
 <body>
@@ -124,6 +133,21 @@
         </article>
     </div>
 
+    <div id="table-panel">
+        <header style="padding: 0.5rem 1rem; border-bottom: 1px solid var(--pico-muted-border-color); display: flex; justify-content: space-between; align-items: center; background: var(--pico-card-background-color);">
+            <h5 style="margin: 0;">Segment Data</h5>
+            <button onclick="document.getElementById('table-panel').style.display='none'" class="outline contrast" style="padding: 0.2rem 0.5rem; font-size: 0.8rem; width: auto;">Close</button>
+        </header>
+        <div style="overflow: auto; flex: 1; padding: 0 1rem;">
+            <table class="striped" style="font-size: 0.85rem; width: 100%;">
+                <thead style="position: sticky; top: 0; background: var(--pico-background-color); z-index: 1;">
+                    <tr id="table-head"></tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+    </div>
+
     <div id="tooltip"></div>
 </main>
 
@@ -147,9 +171,13 @@
     const statusDiv = document.getElementById('status');
     const tooltip = document.getElementById('tooltip');
 
+    // Table elements
+    const tablePanel = document.getElementById('table-panel');
+    const tableHead = document.getElementById('table-head');
+    const tableBody = document.getElementById('table-body');
+
     let rawGeoJSON = null;
     let matchedGeoJSON = null;
-    const _attributeMap = new Map(); // Key: segment index, Value: attributes
 
     // Load Profiles
     (async () => {
@@ -206,6 +234,7 @@
             matchValhallaBtn.disabled = false;
             matchBRouterBtn.disabled = false;
             statusDiv.textContent = 'File loaded. Ready to match.';
+            tablePanel.style.display = 'none';
 
             // Zoom to bounds
             const bounds = new maplibregl.LngLatBounds();
@@ -222,11 +251,33 @@
         }
     });
 
+    // Helper to extract vertices as points
+    function extractVertices(geojson) {
+        const points = [];
+        const features = geojson.type === 'FeatureCollection' ? geojson.features : [geojson];
+
+        features.forEach(f => {
+             if (f.geometry.type === 'LineString') {
+                 f.geometry.coordinates.forEach(c => {
+                     points.push({
+                         type: 'Feature',
+                         properties: {},
+                         geometry: { type: 'Point', coordinates: c }
+                     });
+                 });
+             }
+        });
+        return { type: 'FeatureCollection', features: points };
+    }
+
     function displayRawTrace(geojson) {
         if (map.getSource('raw-trace')) {
             map.getSource('raw-trace').setData(geojson);
+            map.getSource('raw-trace-points').setData(extractVertices(geojson));
         } else {
             map.addSource('raw-trace', { type: 'geojson', data: geojson });
+            map.addSource('raw-trace-points', { type: 'geojson', data: extractVertices(geojson) });
+
             map.addLayer({
                 id: 'raw-trace-line',
                 type: 'line',
@@ -236,6 +287,17 @@
                     'line-color': '#999',
                     'line-width': 4,
                     'line-opacity': 0.7
+                }
+            });
+
+            map.addLayer({
+                id: 'raw-trace-dots',
+                type: 'circle',
+                source: 'raw-trace-points',
+                paint: {
+                    'circle-radius': 3,
+                    'circle-color': '#666',
+                    'circle-opacity': 0.8
                 }
             });
         }
@@ -254,16 +316,163 @@
         matchBRouterBtn.disabled = disabled;
     }
 
+    // --- Table Rendering Logic ---
+    function renderSegmentsTable(geojson) {
+        if (!geojson || !geojson.features || geojson.features.length === 0) return;
+
+        // Collect all unique keys from all features to form headers
+        const allKeys = new Set();
+        geojson.features.forEach(f => {
+            Object.keys(f.properties).forEach(k => allKeys.add(k));
+        });
+
+        // Prioritize segment_index, then others
+        const sortedKeys = Array.from(allKeys).sort((a, b) => {
+            if (a === 'segment_index') return -1;
+            if (b === 'segment_index') return 1;
+            return a.localeCompare(b);
+        });
+
+        // Render Head
+        tableHead.innerHTML = sortedKeys.map(k => `<th>${k}</th>`).join('');
+
+        // Render Body
+        tableBody.innerHTML = geojson.features.map(f => {
+             return `<tr data-segment-index="${f.properties.segment_index}">
+                ${sortedKeys.map(k => {
+                    const val = f.properties[k];
+                    return `<td>${val !== undefined ? val : ''}</td>`;
+                }).join('')}
+             </tr>`;
+        }).join('');
+
+        tablePanel.style.display = 'flex';
+    }
+
+    // --- BRouter Parsing Logic ---
+    function processBRouterSegments(geoJson) {
+        const feature = geoJson.features.find(f => f.geometry.type === 'LineString');
+        if (!feature || !feature.properties.messages) return geoJson;
+
+        const coords = feature.geometry.coordinates;
+        const messages = feature.properties.messages;
+        if (!Array.isArray(messages) || messages.length < 2) return geoJson;
+
+        const headers = messages[0];
+        const tagsIdx = headers.indexOf('WayTags');
+        const lonIdx = headers.indexOf('Longitude');
+        const latIdx = headers.indexOf('Latitude');
+
+        // Create a map of messages keyed by "lon,lat" in micro-degrees
+        const messageMap = new Map();
+        for (let i = 1; i < messages.length; i++) {
+            const row = messages[i];
+            const lon = parseInt(row[lonIdx]);
+            const lat = parseInt(row[latIdx]);
+            const key = `${lon},${lat}`;
+
+            // Parse tags once
+            const tagString = row[tagsIdx];
+            const tags = {};
+            if (tagString) {
+                tagString.split(' ').forEach(t => {
+                    const [k, v] = t.split('=');
+                    if (v === undefined && k) {
+                        tags[k] = 'yes';
+                    } else if (k) {
+                        tags[k] = v;
+                    }
+                });
+            }
+            messageMap.set(key, tags);
+        }
+
+        const segments = [];
+        let currentTags = {};
+
+        // Iterate through coordinates to build segments
+        // A segment connects coords[i] to coords[i+1]
+        // The attributes for this segment are determined by the most recent message (or the one at coords[i])
+
+        for (let i = 0; i < coords.length - 1; i++) {
+            const startCoord = coords[i];
+            const endCoord = coords[i+1];
+
+            // Check if there is a new message at this start coordinate
+            // Convert to micro-degrees for matching
+            const microLon = Math.round(startCoord[0] * 1000000);
+            const microLat = Math.round(startCoord[1] * 1000000);
+            const key = `${microLon},${microLat}`;
+
+            if (messageMap.has(key)) {
+                currentTags = messageMap.get(key);
+            }
+
+            segments.push({
+                type: 'Feature',
+                properties: {
+                    'segment_index': i,
+                    ...currentTags
+                },
+                geometry: {
+                    type: 'LineString',
+                    coordinates: [startCoord, endCoord]
+                }
+            });
+        }
+
+        return { type: 'FeatureCollection', features: segments };
+    }
+
+    // --- Valhalla Parsing Logic ---
+    function processValhallaSegments(valhallaJson) {
+         if (!valhallaJson.edges || !valhallaJson.shape) return null;
+
+         const decodedCoords = valhallaJson.shape
+            ? polyline.decode(valhallaJson.shape).map(c => [c[1], c[0]])
+            : [];
+
+         if (decodedCoords.length === 0) return null;
+
+         const segments = valhallaJson.edges.map((edge, idx) => {
+             // Slice coordinates for this edge
+             const start = edge.begin_shape_index;
+             const end = edge.end_shape_index;
+
+             if (start >= end || start < 0 || end >= decodedCoords.length) return null;
+
+             const edgeCoords = decodedCoords.slice(start, end + 1);
+
+             return {
+                 type: 'Feature',
+                 properties: {
+                     'segment_index': idx,
+                     ...edge.attributes,
+                     way_id: edge.way_id,
+                     speed: edge.speed,
+                     length: edge.length,
+                     names: edge.names ? edge.names.join(', ') : ''
+                 },
+                 geometry: {
+                     type: 'LineString',
+                     coordinates: edgeCoords
+                 }
+             };
+         }).filter(s => s !== null);
+
+         return { type: 'FeatureCollection', features: segments };
+    }
+
     // Handle Valhalla Match (/trace_attributes)
     matchValhallaBtn.addEventListener('click', async () => {
         statusDiv.textContent = 'Matching (Valhalla)...';
         setButtonsDisabled(true);
+        tablePanel.style.display = 'none';
 
         try {
             const coordinates = getRawCoordinates();
             const profile = profileSelect.value;
 
-            // Pass profile directly as costing to leverage backend flexibility
             const payload = {
                 shape: coordinates.map(c => ({ lon: c[0], lat: c[1] })),
                 costing: profile,
@@ -282,25 +491,23 @@
             }
 
             const data = await response.json();
+            matchedGeoJSON = processValhallaSegments(data);
 
-            if (!data.shape) throw new Error("No shape returned");
-
-            // Decode polyline
-            const decodedCoords = polyline.decode(data.shape);
-            // Polyline decode returns [lat, lon], fix to [lon, lat]
-            const lineCoordinates = decodedCoords.map(c => [c[1], c[0]]);
-
-            matchedGeoJSON = {
-                type: 'Feature',
-                properties: {},
-                geometry: {
-                    type: 'LineString',
-                    coordinates: lineCoordinates
-                }
-            };
+            // Fallback
+            if (!matchedGeoJSON && data.shape) {
+                 const decodedCoords = polyline.decode(data.shape).map(c => [c[1], c[0]]);
+                 matchedGeoJSON = {
+                    type: 'Feature',
+                    properties: {},
+                    geometry: { type: 'LineString', coordinates: decodedCoords }
+                };
+            } else if (!matchedGeoJSON) {
+                throw new Error("No shape or edges returned");
+            }
 
             displayMatchedTrace(matchedGeoJSON);
-            statusDiv.textContent = 'Valhalla Match successful!';
+            renderSegmentsTable(matchedGeoJSON);
+            statusDiv.textContent = 'Valhalla Match successful! (With Attributes)';
 
         } catch (err) {
             console.error(err);
@@ -314,6 +521,7 @@
     matchBRouterBtn.addEventListener('click', async () => {
         statusDiv.textContent = 'Matching (BRouter)...';
         setButtonsDisabled(true);
+        tablePanel.style.display = 'none';
 
         try {
             const coordinates = getRawCoordinates();
@@ -335,9 +543,12 @@
                 throw new Error(`Server Error ${response.status}: ${errText}`);
             }
 
-            matchedGeoJSON = await response.json();
+            const rawResponse = await response.json();
+            matchedGeoJSON = processBRouterSegments(rawResponse);
+
             displayMatchedTrace(matchedGeoJSON);
-            statusDiv.textContent = 'BRouter Match successful!';
+            renderSegmentsTable(matchedGeoJSON);
+            statusDiv.textContent = 'BRouter Match successful! (With Messages)';
 
         } catch (err) {
             console.error(err);
@@ -350,20 +561,39 @@
     function displayMatchedTrace(geojson) {
         if (map.getSource('matched-trace')) {
             map.getSource('matched-trace').setData(geojson);
+            map.getSource('matched-trace-points').setData(extractVertices(geojson));
         } else {
             map.addSource('matched-trace', { type: 'geojson', data: geojson });
+            map.addSource('matched-trace-points', { type: 'geojson', data: extractVertices(geojson) });
+
             map.addLayer({
                 id: 'matched-trace-line',
                 type: 'line',
                 source: 'matched-trace',
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
                 paint: {
-                    'line-color': '#007bff',
+                    'line-color': [
+                        'case',
+                        ['boolean', ['feature-state', 'hover'], false],
+                        '#ff0000', // Red on hover
+                        '#007bff'  // Blue default
+                    ],
                     'line-width': 5
                 }
             });
 
-            // Add interaction layer (thicker invisible line for simpler hover)
+             map.addLayer({
+                id: 'matched-trace-dots',
+                type: 'circle',
+                source: 'matched-trace-points',
+                paint: {
+                    'circle-radius': 3.5,
+                    'circle-color': '#0056b3',
+                    'circle-stroke-width': 1,
+                    'circle-stroke-color': '#fff'
+                }
+            });
+
              map.addLayer({
                 id: 'matched-trace-hitbox',
                 type: 'line',
@@ -376,15 +606,31 @@
         }
     }
 
+    let hoveredStateId = null;
+
     // Hover Interaction
     map.on('mousemove', 'matched-trace-hitbox', (e) => {
         map.getCanvas().style.cursor = 'pointer';
 
+        if (e.features.length > 0) {
+             const feature = e.features[0];
+        }
+
         tooltip.style.display = 'block';
         tooltip.style.left = `${e.point.x + 10}px`;
         tooltip.style.top = `${e.point.y + 10}px`;
+
+        const props = e.features[0].properties;
         const profile = profileSelect.value;
-        tooltip.innerHTML = `<strong>Matched Road</strong><br>Profile: ${profile}`;
+        let content = `<strong>Matched Segment</strong> (${profile})<br>`;
+
+        Object.entries(props).forEach(([k, v]) => {
+            if (k !== 'segment_index') {
+                 content += `<b>${k}</b>: ${v}<br>`;
+            }
+        });
+
+        tooltip.innerHTML = content;
     });
 
     map.on('mouseleave', 'matched-trace-hitbox', () => {
