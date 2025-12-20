@@ -128,9 +128,9 @@
 </main>
 
 <script type="module">
-    import maplibregl from 'maplibre-gl';
-    import toGeoJSON from '@mapbox/togeojson';
     import polyline from '@mapbox/polyline';
+    import toGeoJSON from '@mapbox/togeojson';
+    import maplibregl from 'maplibre-gl';
 
     // Initialize Map
     const map = new maplibregl.Map({
@@ -149,7 +149,7 @@
 
     let rawGeoJSON = null;
     let matchedGeoJSON = null;
-    let attributeMap = new Map(); // Key: segment index, Value: attributes
+    const _attributeMap = new Map(); // Key: segment index, Value: attributes
 
     // Load Profiles
     (async () => {
@@ -218,7 +218,7 @@
 
         } catch (err) {
             console.error(err);
-            statusDiv.textContent = 'Error parsing file: ' + err.message;
+            statusDiv.textContent = `Error parsing file: ${err.message}`;
         }
     });
 
@@ -304,7 +304,7 @@
 
         } catch (err) {
             console.error(err);
-            statusDiv.textContent = 'Error: ' + err.message;
+            statusDiv.textContent = `Error: ${err.message}`;
         } finally {
             setButtonsDisabled(false);
         }
@@ -341,7 +341,7 @@
 
         } catch (err) {
             console.error(err);
-            statusDiv.textContent = 'Error: ' + err.message;
+            statusDiv.textContent = `Error: ${err.message}`;
         } finally {
             setButtonsDisabled(false);
         }
@@ -381,8 +381,8 @@
         map.getCanvas().style.cursor = 'pointer';
 
         tooltip.style.display = 'block';
-        tooltip.style.left = e.point.x + 10 + 'px';
-        tooltip.style.top = e.point.y + 10 + 'px';
+        tooltip.style.left = `${e.point.x + 10}px`;
+        tooltip.style.top = `${e.point.y + 10}px`;
         const profile = profileSelect.value;
         tooltip.innerHTML = `<strong>Matched Road</strong><br>Profile: ${profile}`;
     });

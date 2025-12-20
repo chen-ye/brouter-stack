@@ -1,28 +1,28 @@
 {
-  "name": "map-matching-middleware",
-  "version": "1.0.0",
-  "type": "module",
-  "description": "Middleware for BRouter map matching",
-  "scripts": {
-    "start": "node src/index.ts",
-    "dev": "node --watch src/index.ts",
-    "check": "biome check src --write",
-    "format": "biome format src --write",
-    "lint": "biome lint src --write",
-    "test:e2e": "node --test src/**/*.test.ts",
-    "test:valhalla": "node --test src/valhalla.test.ts"
-  },
-  "dependencies": {
-    "@hono/node-server": "^1.0.0",
-    "@mapbox/polyline": "^1.2.1",
-    "@turf/bbox": "^7.3.1",
-    "@turf/helpers": "^7.3.1",
-    "hono": "^4.0.0"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.3.10",
-    "@tsconfig/node-lts": "^24.0.0",
-    "@types/mapbox__polyline": "^1.0.5",
-    "@types/node": "^20.19.27"
-  }
+	"name": "map-matching-middleware",
+	"version": "1.0.0",
+	"type": "module",
+	"description": "Middleware for BRouter map matching",
+	"scripts": {
+		"start": "node src/index.ts",
+		"dev": "node --watch src/index.ts",
+		"check": "biome check src --write",
+		"format": "biome format src --write",
+		"lint": "biome lint src --write",
+		"test:e2e": "node --test src/**/*.test.ts",
+		"test:valhalla": "node --test src/valhalla.test.ts"
+	},
+	"dependencies": {
+		"@hono/node-server": "^1.0.0",
+		"@mapbox/polyline": "^1.2.1",
+		"@turf/bbox": "^7.3.1",
+		"@turf/helpers": "^7.3.1",
+		"hono": "^4.0.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.10",
+		"@tsconfig/node-lts": "^24.0.0",
+		"@types/mapbox__polyline": "^1.0.5",
+		"@types/node": "^20.19.27"
+	}
 }

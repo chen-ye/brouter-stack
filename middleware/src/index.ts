@@ -1,6 +1,5 @@
-import process from 'node:process';
 import { readdir } from 'node:fs/promises';
-import { extname } from 'node:path';
+import process from 'node:process';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -59,20 +58,20 @@ async function queryBRouter(
 }
 
 app.get('/profiles', async (c) => {
-    const profilesDir = process.env.PROFILES_DIR;
-    if (!profilesDir) {
-        return c.json({ error: "PROFILES_DIR not configured" }, 500);
-    }
-    try {
-        const files = await readdir(profilesDir);
-        const profiles = files
-            .filter(f => f.endsWith('.brf'))
-            .map(f => f.slice(0, -4));
-        return c.json(profiles);
-    } catch (err: any) {
-        console.error("Error reading profiles directory:", err);
-        return c.json({ error: "Failed to list profiles" }, 500);
-    }
+	const profilesDir = process.env.PROFILES_DIR;
+	if (!profilesDir) {
+		return c.json({ error: 'PROFILES_DIR not configured' }, 500);
+	}
+	try {
+		const files = await readdir(profilesDir);
+		const profiles = files
+			.filter((f) => f.endsWith('.brf'))
+			.map((f) => f.slice(0, -4));
+		return c.json(profiles);
+	} catch (err: any) {
+		console.error('Error reading profiles directory:', err);
+		return c.json({ error: 'Failed to list profiles' }, 500);
+	}
 });
 
 app.post('/match', async (c) => {
