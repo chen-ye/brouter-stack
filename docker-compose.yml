@@ -26,10 +26,12 @@ services:
       - ./middleware:/app
       - /app/node_modules
       - ./segments:/segments
+      - ./customprofiles:/brouter-profiles:ro
     command: sh -c "npm install && npm run dev"
     environment:
       - BROUTER_URL=http://brouter:17777/brouter
       - SEGMENTS_DIR=/segments
+      - PROFILES_DIR=/brouter-profiles
     depends_on:
       - brouter
     restart: unless-stopped

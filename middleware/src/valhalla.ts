@@ -1,4 +1,3 @@
-import test from 'node:test';
 import polyline from '@mapbox/polyline';
 
 export interface ValhallaLocation {
@@ -68,16 +67,16 @@ export function toValhallaResponse(
 	// Dummy edges for now - BRouter doesn't easily give us edge-by-edge details in simple GeoJSON output
 	// to get detailed edges, we'd need to parse the messages or use a different output format.
 	// For basic "show me the line" usage, minimal edges might suffice or we leave it empty.
-    // However, some clients might crash if edges are empty.
-    // We can create one giant edge representing the whole trip if needed, or just return empty.
-    // Let's return empty for now and see if clients complain.
+	// However, some clients might crash if edges are empty.
+	// We can create one giant edge representing the whole trip if needed, or just return empty.
+	// Let's return empty for now and see if clients complain.
 	const edges: ValhallaEdge[] = [];
 
 	// Matched points: BRouter snaps internally.
-    // We can infer matched points from the input vs output if we really wanted to,
-    // but BRouter's GeoJSON doesn't explicitly list "matched input points".
-    // We will return a simplified list or empty if not critical.
-    // Valhalla docs say matched_points is optional.
+	// We can infer matched points from the input vs output if we really wanted to,
+	// but BRouter's GeoJSON doesn't explicitly list "matched input points".
+	// We will return a simplified list or empty if not critical.
+	// Valhalla docs say matched_points is optional.
 	const matched_points: ValhallaMatchedPoint[] = [];
 
 	return {
