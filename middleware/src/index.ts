@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 
@@ -21,7 +22,7 @@ app.post('/match', async (c) => {
     // Construct BRouter API URL
     const url = new URL(BROUTER_URL)
     url.searchParams.append('lonlats', lonlats)
-    url.searchParams.append('profile', 'car-fast')
+    url.searchParams.append('profile', 'trekking')
     url.searchParams.append('alternativeidx', '0')
     url.searchParams.append('format', 'geojson')
 

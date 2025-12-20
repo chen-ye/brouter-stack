@@ -7,8 +7,8 @@ services:
     ports:
       - "17777:17777"
     volumes:
-      - ./segments:/brouter/segments4
-      - ./customprofiles:/brouter/customprofiles
+      - ./segments:/segments4
+      - ./customprofiles:/customprofiles
     # The official image might expect segments in /brouter/segments4 or just /segments4.
     # Search suggested /segments4. Let's try to map to both or investigate.
     # However, common java apps in docker often have a working directory.
